@@ -1,0 +1,91 @@
+package space.badoverse.opencode
+
+import android.app.Activity
+import android.os.Bundle
+import android.util.Base64
+import android.webkit.HttpAuthHandler
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+class WebActivity : Activity() {
+
+    private lateinit var web: WebView
+    private var password: String = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val host = intent.getStringExtra("host") ?: run { finish(); return }
+        val port = intent.getIntExtra("port", 4096)
+        password = intent.getStringExtra("password") ?: ""
+        val base = "http://$host:$port"
+
+        web = WebView(this)
+        setContentView(web)
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun onReceivedHttpAuthRequest(
+                view: WebView,
+                handler: HttpAuthHandler,
+                host: String,
+                realm: String
+            ) {
+                if (password.isNotEmpty()) handler.proceed("opencode", password)
+                else handler.cancel()
+            }
+        }
+
+        if (password.isEmpty()) {
+            web.loadUrl(base)
+        } else {
+            Thread {
+                val code = try {
+                    requestPairingCode(base, password)
+                } catch (e: Exception) {
+                    null
+                }
+                runOnUiThread {
+                    if (code != null) {
+                        // Redeeming the link sets the session cookie inside this WebView,
+                        // then redirects to the app.
+                        web.loadUrl("$base/auth/connect/$code")
+                    } else {
+                        web.loadUrl(base)
+                    }
+                }
+            }.start()
+        }
+    }
+
+    private fun requestPairingCode(base: String, password: String): String? {
+        val connection = (URL("$base/api/pair").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 5000
+            readTimeout = 8000
+            doOutput = true
+            setRequestProperty(
+                "Authorization",
+                "Basic " + Base64.encodeToString("opencode:$password".toByteArray(), Base64.NO_WRAP)
+            )
+        }
+        return try {
+            connection.outputStream.use { it.write(ByteArray(0)) }
+            if (connection.responseCode != 200) return null
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            JSONObject(body).optString("code").ifEmpty { null }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
+    }
+}

@@ -18,6 +18,8 @@ SAVED_PW_FILE="$CONFIG_DIR/remote-password"
 PID_FILE="$STATE_DIR/pid"
 LOG_FILE="$STATE_DIR/server.log"
 QR_FILE="$STATE_DIR/pair.png"
+MDNS_PID_FILE="$STATE_DIR/mdns.pid"
+MDNS_LOG="$STATE_DIR/mdns.log"
 mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR"
 
@@ -45,6 +47,34 @@ wait_for_port_free() {
     sleep 0.25
   done
   return 1
+}
+
+stop_mdns() {
+  local pid=""
+  [ -f "$MDNS_PID_FILE" ] && pid=$(cat "$MDNS_PID_FILE" 2>/dev/null || true)
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+  fi
+  rm -f "$MDNS_PID_FILE"
+}
+
+start_mdns() {
+  # Advertise _opencode._tcp so the companion app can find this server.
+  command -v avahi-publish >/dev/null 2>&1 || return 0
+  command -v avahi-browse >/dev/null 2>&1 || return 0
+  stop_mdns
+  local name ip
+  name="opencode on $(hostname -s 2>/dev/null || hostname)"
+  ip=$(lan_ip)
+  : >"$MDNS_LOG"
+  setsid nohup avahi-publish -s "$name" _opencode._tcp "$PORT" \
+    "version=1" "tls=0" "ip=$ip" >>"$MDNS_LOG" 2>&1 </dev/null &
+  echo $! >"$MDNS_PID_FILE"
+  sleep 0.5
+  if ! kill -0 "$(cat "$MDNS_PID_FILE")" 2>/dev/null; then
+    rm -f "$MDNS_PID_FILE"
+    echo "note: mDNS advertisement failed (see $MDNS_LOG)" >&2
+  fi
 }
 
 server_password() {
@@ -186,17 +216,22 @@ start() {
     fi
   fi
 
+  start_mdns
   ip=$(lan_ip)
   echo "Local URL:   http://127.0.0.1:$PORT"
   echo "LAN URL:     http://$ip:$PORT"
   echo "Username:    opencode"
   echo "Password:    $password"
   echo "Saved as:    $SAVED_PW_FILE (reused on future starts)"
+  if [ -f "$MDNS_PID_FILE" ]; then
+    echo "Discovery:   advertised as _opencode._tcp (\"opencode on $(hostname -s 2>/dev/null || hostname)\")"
+  fi
   echo
   pair "$@"
 }
 
 stop() {
+  stop_mdns
   local pid=""
   [ -f "$PID_FILE" ] && pid=$(cat "$PID_FILE")
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
@@ -217,6 +252,9 @@ status() {
     echo "Local URL:   http://127.0.0.1:$PORT"
     echo "LAN URL:     http://$(lan_ip):$PORT"
     echo "Password:    $(server_password || echo unknown)"
+    if [ -n "$(cat "$MDNS_PID_FILE" 2>/dev/null || true)" ]; then
+      echo "Discovery:   _opencode._tcp advertised"
+    fi
   else
     echo "not running"
   fi

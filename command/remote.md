@@ -15,6 +15,7 @@ Report back briefly:
 
 Then remind the user:
 - The LAN URL only works while both devices are on the same network. For access from anywhere, expose the port through a tunnel/VPN.
+- The server is advertised on the Wi-Fi as `_opencode._tcp`, so the companion APK (`android/` in this repo) lists it automatically — no address typing.
 - To get a new QR/link later, run `opencode-remote pair`.
 - To stop the server, run `opencode-remote stop`.
 - The password is saved in `~/.config/opencode/remote-password` and reused on future starts, so a saved login keeps working.

@@ -9,6 +9,7 @@ Running `/remote` in opencode:
 - Launches `opencode serve --hostname 0.0.0.0 --port 4096` fully detached, so it does not hold the shell open.
 - Picks the real LAN adapter (skips Docker/virtual/tunnel interfaces).
 - Generates a random server password (or reuses the one from the already running server) and saves it to `~/.config/opencode/remote-password`, so saved logins keep working.
+- Advertises itself as `_opencode._tcp` over mDNS so the companion Android app can find it automatically.
 - Opens a QR code for a one-time pairing link: scan it with the phone camera and the browser is signed in for 30 days — no URL or password typing.
 - Prints the local URL, LAN URL, username, password, and the pairing link as a fallback.
 
@@ -31,6 +32,18 @@ Copy-Item -LiteralPath .\command\remote-windows.md -Destination (Join-Path $dest
 ```
 
 Then restart opencode (or start a new session) and run `/remote`.
+
+## Phone app (auto-discovery)
+
+`android/` is a small companion APK. The server advertises `_opencode._tcp` over
+mDNS and the app lists every opencode server on the Wi-Fi, then connects with one
+tap and signs in automatically (it redeems a `/api/pair` code, so no password
+typing).
+
+- Build/install instructions and the MIUI workaround: [`android/README.md`](android/README.md)
+- Requires `avahi` on the PC (`avahi-publish`); without it everything else still
+  works, the phone just won't auto-detect the server.
+- Prebuilt debug APK after building: `android/app/build/outputs/apk/debug/app-debug.apk`
 
 ## Usage notes
 

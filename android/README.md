@@ -27,7 +27,7 @@ Requirements: JDK 17+, Android SDK with `platforms;android-35` and
 ```bash
 cd android
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-./gradle assembleDebug   # or a local gradle 8.11.1 install
+./gradlew assembleDebug
 ```
 
 Output: `app/build/outputs/apk/debug/app-debug.apk` (~800 KB).

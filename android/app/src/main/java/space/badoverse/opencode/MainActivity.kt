@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var prefs: android.content.SharedPreferences
 
     private val servers = LinkedHashMap<String, Server>()
+    private val shown = ArrayList<Server>()
     private val resolving = HashSet<String>()
     private val resolveAttempts = HashMap<String, Int>()
     private lateinit var status: TextView
@@ -81,9 +82,8 @@ class MainActivity : Activity() {
         list = ListView(this).apply {
             adapter = this@MainActivity.adapter
             setOnItemClickListener { _, _, position, _ ->
-                val key = adapter.getItem(position) ?: return@setOnItemClickListener
-                val server = servers.values.firstOrNull { displayName(it) == key }
-                if (server != null) connect(server)
+                val server = shown.getOrNull(position) ?: return@setOnItemClickListener
+                connect(server)
             }
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -300,10 +300,10 @@ class MainActivity : Activity() {
             ?.hostAddress
     }
 
-    private fun displayName(server: Server): String = server.name
-
     private fun refresh() {
-        val items = servers.values.map { server ->
+        shown.clear()
+        shown.addAll(servers.values)
+        val items = shown.map { server ->
             "${server.name}\n${server.host}:${server.port}"
         }
         adapter.clear()

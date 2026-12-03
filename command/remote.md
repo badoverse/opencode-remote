@@ -3,13 +3,18 @@ description: Start opencode's web server on your LAN and print a URL to control 
 agent: build
 ---
 
-Start LAN access with this helper and use its output:
+The helper already ran and printed its details below:
 
 !`bash "$HOME/.local/bin/opencode-remote"`
 
-Report the Local URL, LAN URL, username, and password back to the user in a short summary. If the output above is empty or shows an error, run `bash "$HOME/.local/bin/opencode-remote"` yourself with the bash tool and report what it prints (for an error, check `$XDG_RUNTIME_DIR/opencode-remote/server.log` or `/tmp/opencode-remote/server.log`).
+Report back briefly:
+- The LAN URL, username and password (as a fallback).
+- That a QR code window should have opened: scan it with the phone camera to sign in for 30 days, no URL or password typing. There is also a "Phone link" in the output that does the same thing but can only be used once and expires in 5 minutes.
+- If the output shows an error or no "Phone link", run `bash "$HOME/.local/bin/opencode-remote"` yourself and report what it prints (check `$XDG_RUNTIME_DIR/opencode-remote/server.log` or `/tmp/opencode-remote/server.log` for errors).
+- If no QR window appeared, open the "QR image" path from the output with `xdg-open`.
 
 Then remind the user:
 - The LAN URL only works while both devices are on the same network. For access from anywhere, expose the port through a tunnel/VPN.
-- To stop the server later, run `opencode-remote stop`.
-- To use a fixed password next time, export `OPENCODE_SERVER_PASSWORD` before starting it.
+- To get a new QR/link later, run `opencode-remote pair`.
+- To stop the server, run `opencode-remote stop`.
+- The password is saved in `~/.config/opencode/remote-password` and reused on future starts, so a saved login keeps working.

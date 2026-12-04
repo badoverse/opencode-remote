@@ -1,6 +1,7 @@
 package space.badoverse.opencode
 
 import android.app.Activity
+import android.content.Context
 import android.os.Bundle
 import android.util.Base64
 import android.webkit.HttpAuthHandler
@@ -14,8 +15,13 @@ class WebActivity : Activity() {
 
     private lateinit var web: WebView
     private var password: String = ""
+    private var dark = true
+    private var themeChecked = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val prefs = getSharedPreferences("opencode", Context.MODE_PRIVATE)
+        dark = prefs.getBoolean("dark_mode", true)
+        setTheme(if (dark) R.style.AppTheme else R.style.AppTheme_Light)
         super.onCreate(savedInstanceState)
         val host = intent.getStringExtra("host") ?: run { finish(); return }
         val port = intent.getIntExtra("port", 4096)
@@ -23,6 +29,7 @@ class WebActivity : Activity() {
         val base = "http://$host:$port"
 
         web = WebView(this)
+        web.setBackgroundColor(if (dark) 0xFF121212.toInt() else 0xFFFAFAFA.toInt())
         setContentView(web)
         web.settings.apply {
             javaScriptEnabled = true
@@ -38,6 +45,23 @@ class WebActivity : Activity() {
             ) {
                 if (password.isNotEmpty()) handler.proceed("opencode", password)
                 else handler.cancel()
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (themeChecked) return
+                themeChecked = true
+                val scheme = if (dark) "dark" else "light"
+                view.evaluateJavascript(
+                    "(function(){try{return localStorage.getItem('opencode-color-scheme')}catch(e){return null}})()"
+                ) { current ->
+                    if (current?.trim('"') != scheme) {
+                        view.evaluateJavascript(
+                            "try{localStorage.setItem('opencode-color-scheme','$scheme')}catch(e){}",
+                            null
+                        )
+                        view.postDelayed({ view.reload() }, 120)
+                    }
+                }
             }
         }
 

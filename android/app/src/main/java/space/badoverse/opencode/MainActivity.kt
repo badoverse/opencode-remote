@@ -62,9 +62,10 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        prefs = getSharedPreferences("opencode", Context.MODE_PRIVATE)
+        setTheme(if (prefs.getBoolean("dark_mode", true)) R.style.AppTheme else R.style.AppTheme_Light)
         super.onCreate(savedInstanceState)
         nsd = getSystemService(Context.NSD_SERVICE) as NsdManager
-        prefs = getSharedPreferences("opencode", Context.MODE_PRIVATE)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -148,9 +149,19 @@ class MainActivity : Activity() {
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, 0)
         }
+        bottom.addView(android.widget.Switch(this).apply {
+            text = getString(R.string.dark_mode)
+            textSize = 14f
+            isChecked = prefs.getBoolean("dark_mode", true)
+            setOnCheckedChangeListener { _, checked ->
+                if (prefs.getBoolean("dark_mode", true) == checked) return@setOnCheckedChangeListener
+                prefs.edit().putBoolean("dark_mode", checked).apply()
+                recreate()
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bottom.addView(Button(this).apply {
             text = getString(R.string.rescan)
             setOnClickListener { restartDiscovery() }

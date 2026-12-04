@@ -16,6 +16,8 @@ automatically with the server password you enter once.
 - Tap a server: the app calls `POST /api/pair` with HTTP Basic auth, then loads
   `/auth/connect/<code>`, which sets the 30-day session cookie inside the
   WebView. No URL or password typing on every visit.
+- Dark theme by default; the **Dark mode** switch turns on the light theme. The
+  WebView sets `opencode-color-scheme`, so the chat follows the same choice.
 - Manual `host:port` entry for networks where multicast is blocked. Whatever you
   enter is saved for next time.
 - Deep link, so a link can open the app directly and save the server:

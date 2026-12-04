@@ -10,6 +10,7 @@
     <string name="manual_hint">Or type host:port</string>
     <string name="open">Open</string>
     <string name="rescan">Rescan</string>
+    <string name="dark_mode">Dark mode</string>
     <string name="manual_empty">Type an address first</string>
     <string name="manual_invalid">That address doesn\'t look right</string>
     <string name="tailscale_server">Tailscale</string>

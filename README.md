@@ -58,6 +58,41 @@ even when mDNS can't see them.
   works, the phone just won't auto-detect the server.
 - Prebuilt debug APK after building: `android/app/build/outputs/apk/debug/app-debug.apk`
 
+## Hosting indicator (TUI)
+
+`plugins/streaming-status/` adds a live badge to the top of the right sidebar:
+green **● Streaming session** while the remote bridge is up, dim **○ Remote off**
+when it is not.
+
+Install it as a local TUI plugin:
+
+```bash
+mkdir -p ~/.config/opencode/plugins/streaming-status
+cp plugins/streaming-status/tui.tsx ~/.config/opencode/plugins/streaming-status/
+```
+
+Add the directory to `~/.config/opencode/cli.json` (absolute path):
+
+```json
+{
+  "plugins": ["/home/you/.config/opencode/plugins/streaming-status"]
+}
+```
+
+OpenCode reloads it automatically. If your bridge uses a non-default port, use
+the object form:
+
+```json
+{
+  "plugins": [
+    {
+      "package": "/home/you/.config/opencode/plugins/streaming-status",
+      "options": { "port": 4096 }
+    }
+  ]
+}
+```
+
 ## Usage notes
 
 - **Phones:** easiest is the QR code `/remote` opens (or `opencode-remote pair --open`). It encodes a one-time `/auth/connect/<code>` link that expires in 5 minutes and signs that browser in for 30 days. `opencode-remote pair` prints a fresh link/QR without restarting the server.

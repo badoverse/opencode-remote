@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createSignal } from "solid-js"
 import { execFile } from "node:child_process"
+import { connect } from "node:net"
 import { networkInterfaces } from "node:os"
 
 /**
@@ -20,23 +21,24 @@ function run(cmd: string, args: string[]): Promise<string> {
   })
 }
 
-async function hosting(port: number): Promise<boolean> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 1200)
-  try {
-    // 401 is expected here: it proves an OpenCode API is behind the bridge.
-    const res = await fetch(`http://127.0.0.1:${port}/api/info`, {
-      signal: controller.signal,
-    })
-    return res.status === 200 || res.status === 401
-  } catch {
-    return false
-  } finally {
-    clearTimeout(timeout)
-  }
+/** A TCP connect is reliable even when fetch hangs on a half-open bridge. */
+function hosting(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host: "127.0.0.1", port })
+    let settled = false
+    const done = (value: boolean) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve(value)
+    }
+    socket.setTimeout(1200, () => done(false))
+    socket.once("connect", () => done(true))
+    socket.once("error", () => done(false))
+  })
 }
 
-/** Established clients of the LAN bridge, as bare IPs. */
+/** Established clients of the LAN bridge, excluding loopback (our own probe). */
 async function clients(port: number): Promise<string[]> {
   const out = await run("ss", ["-Htn", "state", "established", `( sport = :${port} )`])
   return out
@@ -44,10 +46,8 @@ async function clients(port: number): Promise<string[]> {
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => line.split(/\s+/)[3] ?? "")
-    .map((addr) =>
-      addr.includes("]:") ? addr.slice(1, addr.indexOf("]")) : addr.replace(/:\d+$/, ""),
-    )
-    .filter(Boolean)
+    .map((addr) => (addr.includes("]:") ? addr.slice(1, addr.indexOf("]")) : addr.replace(/:\d+$/, "")))
+    .filter((ip) => ip && ip !== "::1" && !ip.startsWith("127."))
 }
 
 async function tailscaleAddresses(): Promise<Set<string>> {
@@ -101,7 +101,7 @@ async function source(port: number): Promise<string> {
 export default Plugin.define({
   id: "streaming-status",
   setup(context) {
-    const port = Number(context.options?.port ?? 4096)
+    const port = Number(context.options?.remotePort ?? 4096)
     const [on, setOn] = createSignal(false)
     const [via, setVia] = createSignal("")
     let timer: ReturnType<typeof setTimeout> | undefined

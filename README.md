@@ -89,7 +89,7 @@ the object form:
   "plugins": [
     {
       "package": "/home/you/.config/opencode/plugins/streaming-status",
-      "options": { "port": 4096 }
+      "options": { "remotePort": 4096 }
     }
   ]
 }

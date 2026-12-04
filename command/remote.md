@@ -1,5 +1,5 @@
 ---
-description: Start opencode's web server on your LAN and print a URL to control it from another device
+description: Expose opencode on your LAN (reusing the running server) and print a URL to control it from another device
 agent: build
 ---
 

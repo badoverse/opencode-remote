@@ -2,15 +2,22 @@
 # opencode /remote — start opencode's web server on the LAN (Linux/macOS).
 #
 # Usage: opencode-remote [start|pair|stop|status]
-#   start (default)  launch a detached `opencode serve` on 0.0.0.0 and print its URL/password
+#   start (default)  expose opencode on 0.0.0.0 and print its URL/password
 #   pair             print a fresh one-time phone link (and QR image) for the running server
-#   stop             stop the server started by this script
+#   stop             stop the server/bridge started by this script
 #   status           show whether it is running, and its URL/password
 #
-# Env: OPENCODE_REMOTE_PORT (default 4096), OPENCODE_SERVER_PASSWORD (fixed password)
+# If opencode's background service is already running (the same server the TUI
+# uses), start bridges it to the LAN instead of launching a second server.
+#
+# Env: OPENCODE_REMOTE_PORT (default 4096)
+#      OPENCODE_SERVICE_PORT (default 49374) — the managed background service
+#      OPENCODE_SERVER_PASSWORD (fixed password for standalone mode)
+#      OPENCODE_REMOTE_STANDALONE=1 — always launch a separate server
 set -euo pipefail
 
 PORT="${OPENCODE_REMOTE_PORT:-4096}"
+SERVICE_PORT="${OPENCODE_SERVICE_PORT:-49374}"
 STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/opencode-remote"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 PW_FILE="$STATE_DIR/password"
@@ -86,6 +93,43 @@ server_password() {
   echo "${pw:-${OPENCODE_SERVER_PASSWORD:-}}"
 }
 
+managed_running() {
+  # Is the managed background service (the server the TUI uses) up?
+  local code
+  code=$(curl -s -o /dev/null -m 2 -w '%{http_code}' "http://127.0.0.1:$SERVICE_PORT/api/info" 2>/dev/null || true)
+  [ "$code" = "200" ] || [ "$code" = "401" ]
+}
+
+managed_password() {
+  local pw="" f
+  if command -v opencode >/dev/null 2>&1; then
+    pw=$(opencode service get password 2>/dev/null || true)
+  fi
+  if [ -z "$pw" ]; then
+    f="${XDG_STATE_HOME:-$HOME/.local/state}/opencode/service.json"
+    [ -f "$f" ] && pw=$(sed -n 's/.*"password"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -1)
+  fi
+  printf '%s' "$pw"
+}
+
+password_works() {
+  local pw="$1" code
+  [ -n "$pw" ] || return 1
+  code=$(curl -s -o /dev/null -m 2 -w '%{http_code}' -u "opencode:$pw" "http://127.0.0.1:$PORT/api/info" 2>/dev/null || true)
+  [ "$code" = "200" ]
+}
+
+resolve_password() {
+  # The saved password may belong to an older standalone server; the managed
+  # service's password works when this port is bridged to it.
+  local pw
+  pw=$(server_password)
+  if password_works "$pw"; then printf '%s' "$pw"; return 0; fi
+  pw=$(managed_password)
+  if password_works "$pw"; then printf '%s' "$pw"; return 0; fi
+  return 1
+}
+
 lan_ip() {
   local ip=""
   # Source address of the default route is the real adapter, not a virtual switch.
@@ -131,18 +175,25 @@ pair() {
     exit 1
   fi
 
-  local password json code url i
-  password=$(server_password)
-  if [ -z "$password" ]; then
+  local password json code url i pw
+  local candidates=()
+  pw=$(server_password); [ -n "$pw" ] && candidates+=("$pw")
+  if managed_running; then
+    pw=$(managed_password); [ -n "$pw" ] && candidates+=("$pw")
+  fi
+  if [ "${#candidates[@]}" -eq 0 ]; then
     echo "error: no server password known (run: $(basename "$0") status)" >&2
     exit 1
   fi
 
-  for i in 1 2 3 4 5; do
-    json=$(curl -fsS -m 5 -X POST -u "opencode:$password" "http://127.0.0.1:$PORT/api/pair" 2>/dev/null || true)
-    code=$(printf '%s' "$json" | sed -n 's/.*"code"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
-    [ -n "$code" ] && break
-    sleep 0.5
+  code=""
+  for password in "${candidates[@]}"; do
+    for i in 1 2 3 4 5; do
+      json=$(curl -fsS -m 5 -X POST -u "opencode:$password" "http://127.0.0.1:$PORT/api/pair" 2>/dev/null || true)
+      code=$(printf '%s' "$json" | sed -n 's/.*"code"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+      [ -n "$code" ] && break 2
+      sleep 0.5
+    done
   done
   if [ -z "$code" ]; then
     echo "error: could not get a pairing code from the server" >&2
@@ -165,16 +216,62 @@ pair() {
 }
 
 start() {
-  local ip password
+  local ip password stale
   # A server can still be listening for a moment while shutting down; only treat
   # it as reusable once it actually answers requests.
   if is_listening && ! server_responds; then
+    # A bridge or server we started earlier may be stale: stop it first.
+    [ -f "$PID_FILE" ] && stale=$(cat "$PID_FILE" 2>/dev/null || true)
+    if [ -n "${stale:-}" ] && kill -0 "$stale" 2>/dev/null; then
+      kill "$stale" 2>/dev/null || true
+      rm -f "$PID_FILE"
+    fi
     wait_for_port_free || true
   fi
 
   if is_listening && server_responds; then
-    password=$(server_password)
+    password=$(resolve_password || server_password)
     [ -n "$password" ] || password="(unknown - a server was already running)"
+  elif managed_running && [ "${OPENCODE_REMOTE_STANDALONE:-0}" != "1" ]; then
+    # The TUI's background service is already running. Expose that one instead
+    # of starting a second server, so every client shares one event stream and
+    # sessions update live across devices.
+    if ! command -v socat >/dev/null 2>&1; then
+      echo "error: opencode's background service is already running on 127.0.0.1:$SERVICE_PORT" >&2
+      echo "       and socat is required to expose it. Install socat, or force a separate" >&2
+      echo "       server with OPENCODE_REMOTE_STANDALONE=1 $(basename "$0")." >&2
+      exit 1
+    fi
+    password=$(managed_password)
+    if [ -z "$password" ]; then
+      echo "error: could not read the background service password" >&2
+      exit 1
+    fi
+    printf '%s' "$password" >"$PW_FILE"
+    chmod 600 "$PW_FILE"
+    mkdir -p "$CONFIG_DIR"
+    chmod 700 "$CONFIG_DIR"
+    printf '%s' "$password" >"$SAVED_PW_FILE"
+    chmod 600 "$SAVED_PW_FILE"
+
+    : >"$LOG_FILE"
+    if command -v setsid >/dev/null 2>&1; then
+      setsid nohup socat TCP-LISTEN:"$PORT",fork,reuseaddr TCP:127.0.0.1:"$SERVICE_PORT" >>"$LOG_FILE" 2>&1 </dev/null &
+    else
+      nohup socat TCP-LISTEN:"$PORT",fork,reuseaddr TCP:127.0.0.1:"$SERVICE_PORT" >>"$LOG_FILE" 2>&1 </dev/null &
+    fi
+    echo $! >"$PID_FILE"
+
+    local i
+    for i in $(seq 1 40); do
+      is_listening && server_responds && break
+      sleep 0.25
+    done
+    if ! is_listening; then
+      echo "error: LAN bridge did not start; last log lines:" >&2
+      tail -n 20 "$LOG_FILE" >&2 || true
+      exit 1
+    fi
   else
     password="${OPENCODE_SERVER_PASSWORD:-}"
     if [ -z "$password" ]; then
@@ -251,7 +348,7 @@ status() {
     echo "running on 0.0.0.0:$PORT"
     echo "Local URL:   http://127.0.0.1:$PORT"
     echo "LAN URL:     http://$(lan_ip):$PORT"
-    echo "Password:    $(server_password || echo unknown)"
+    echo "Password:    $(resolve_password || echo unknown)"
     if [ -n "$(cat "$MDNS_PID_FILE" 2>/dev/null || true)" ]; then
       echo "Discovery:   _opencode._tcp advertised"
     fi

@@ -1,17 +1,28 @@
 # opencode `/remote` command
 
-A custom opencode command that starts opencode's web server bound to `0.0.0.0` so you can control it from a phone or another computer on your LAN.
+A custom opencode command that exposes an opencode server on `0.0.0.0` so you can control it from a phone or another computer on your LAN.
 
 ## What it does
 
 Running `/remote` in opencode:
 
-- Launches `opencode serve --hostname 0.0.0.0 --port 4096` fully detached, so it does not hold the shell open.
+- Reuses the opencode background service the TUI is already connected to, exposing it on `0.0.0.0` through a small `socat` bridge. If no background service is running (or `OPENCODE_REMOTE_STANDALONE=1` is set), it launches a detached `opencode serve --hostname 0.0.0.0 --port 4096` instead.
 - Picks the real LAN adapter (skips Docker/virtual/tunnel interfaces).
 - Generates a random server password (or reuses the one from the already running server) and saves it to `~/.config/opencode/remote-password`, so saved logins keep working.
 - Advertises itself as `_opencode._tcp` over mDNS so the companion Android app can find it automatically.
 - Opens a QR code for a one-time pairing link: scan it with the phone camera and the browser is signed in for 30 days — no URL or password typing.
 - Prints the local URL, LAN URL, username, password, and the pairing link as a fallback.
+
+## Why reuse the running server
+
+Two opencode servers can share one database but not one event stream. A prompt
+sent through one is never broadcast to clients of the other, so the phone looks
+frozen until it reconnects even though the history is there.
+
+`/remote` therefore bridges the managed service (default `127.0.0.1:49374`) to
+`0.0.0.0:4096` whenever it is up, so the TUI, web UI and phone share one process.
+Only submitted prompts and output are shared; an unsent draft stays on the
+device where it was typed.
 
 ## Install (Linux / macOS)
 
@@ -53,6 +64,8 @@ typing).
 - State (password, pid, log, QR) lives in `$XDG_RUNTIME_DIR/opencode-remote/` (or `/tmp/opencode-remote/` on macOS). The password itself is kept in `~/.config/opencode/remote-password` (mode 600).
 - To use a fixed password, set `OPENCODE_SERVER_PASSWORD` before starting the server.
 - To change the port, set `OPENCODE_REMOTE_PORT`.
+- To bridge a different background service port, set `OPENCODE_SERVICE_PORT` (default `49374`). Set `OPENCODE_REMOTE_STANDALONE=1` to force a separate server (the old behaviour).
+- Bridge mode needs `socat` (`sudo dnf install socat`, `sudo apt install socat`, or `brew install socat`).
 - The pairing link is a bearer credential for 30 days; anyone who sees the QR can control opencode. Keep it on your own network.
 - If the phone can't connect, allow TCP 4096 through the firewall, e.g. on Fedora:
   `sudo firewall-cmd --add-port=4096/tcp`

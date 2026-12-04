@@ -369,17 +369,29 @@ start() {
 
 stop() {
   stop_mdns
-  local pid=""
-  [ -f "$PID_FILE" ] && pid=$(cat "$PID_FILE")
+  local stopped="false" pid=""
+  # The LAN bridge may be a systemd unit rather than a PID we own.
+  if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet opencode-lan.service 2>/dev/null; then
+    systemctl --user stop opencode-lan.service && {
+      echo "stopped opencode-lan.service"
+      stopped="true"
+    }
+  fi
+  [ -f "$PID_FILE" ] && pid=$(cat "$PID_FILE" 2>/dev/null || true)
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
     kill "$pid" && echo "stopped opencode remote server (pid $pid)"
     rm -f "$PID_FILE"
+    stopped="true"
     wait_for_port_free || true
-  elif is_listening; then
-    echo "port $PORT is in use but not by this script; not touching it" >&2
+  fi
+  if is_listening; then
+    echo "port $PORT is still in use but not by this script; not touching it" >&2
     exit 1
-  else
+  fi
+  if [ "$stopped" = "false" ]; then
     echo "no opencode remote server running"
+  else
+    echo "remote access closed"
   fi
 }
 

@@ -29,7 +29,7 @@ device where it was typed.
 ```bash
 mkdir -p ~/.local/bin ~/.config/opencode/commands
 install -m 755 command/remote.sh ~/.local/bin/opencode-remote
-cp command/remote.md ~/.config/opencode/commands/remote.md
+cp command/remote.md command/remote-pair.md ~/.config/opencode/commands/
 ```
 
 Make sure `~/.local/bin` is in `PATH`. OpenCode reloads command files automatically, so no restart is needed.
@@ -99,7 +99,8 @@ the object form:
 
 - **Phones:** easiest is the QR code `/remote` opens (or `opencode-remote pair --open`). It encodes a one-time `/auth/connect/<code>` link that expires in 5 minutes and signs that browser in for 30 days. `opencode-remote pair` prints a fresh link/QR without restarting the server.
 - The LAN URL only works while both devices are on the same network. For access from anywhere, expose the port through a tunnel/VPN or use a build with native `opencode pair --remote`.
-- The helper also takes `start` (default), `pair`, `stop` and `status`: `opencode-remote stop`. `start --no-open` skips opening the QR image.
+- The helper takes `start` (default), `pair`, `stop` and `status`. `start` is idempotent: when already hosting it only reports status and leaves mDNS alone. `start --pair` forces a new QR, `start --no-open` skips opening the window.
+- Slash commands: `/remote` starts or reports; `/remote-pair` prints a fresh QR/link.
 - State (password, pid, log, QR) lives in `$XDG_RUNTIME_DIR/opencode-remote/` (or `/tmp/opencode-remote/` on macOS). The password itself is kept in `~/.config/opencode/remote-password` (mode 600).
 - To use a fixed password, set `OPENCODE_SERVER_PASSWORD` before starting the server.
 - To change the port, set `OPENCODE_REMOTE_PORT`.

@@ -2,7 +2,8 @@
 # opencode /remote — start opencode's web server on the LAN (Linux/macOS).
 #
 # Usage: opencode-remote [start|pair|stop|status]
-#   start (default)  expose opencode on 0.0.0.0 and print its URL/password
+#   start (default)  expose opencode on 0.0.0.0; re-running only reports status
+#                    (--pair forces a new QR, --open opens it)
 #   pair             print a fresh one-time phone link (and QR image) for the running server
 #   stop             stop the server/bridge started by this script
 #   status           show whether it is running, and its URL/password
@@ -229,7 +230,15 @@ pair() {
 }
 
 start() {
-  local ip password stale ts
+  local ip password stale ts arg
+  local want_open="true" want_pair="false" was_running="false"
+  for arg in "$@"; do
+    case "$arg" in
+      --open) want_open="true" ;;
+      --no-open) want_open="false" ;;
+      --pair) want_pair="true" ;;
+    esac
+  done
   # A server can still be listening for a moment while shutting down; only treat
   # it as reusable once it actually answers requests.
   if is_listening && ! server_responds; then
@@ -243,6 +252,7 @@ start() {
   fi
 
   if is_listening && server_responds; then
+    was_running="true"
     password=$(resolve_password || server_password)
     [ -n "$password" ] || password="(unknown - a server was already running)"
   elif managed_running && [ "${OPENCODE_REMOTE_STANDALONE:-0}" != "1" ]; then
@@ -326,7 +336,14 @@ start() {
     fi
   fi
 
-  start_mdns
+  if [ "$was_running" = "true" ]; then
+    # Leave the current advertisement alone; only re-announce if it is gone.
+    if [ ! -f "$MDNS_PID_FILE" ] || ! kill -0 "$(cat "$MDNS_PID_FILE" 2>/dev/null || echo 0)" 2>/dev/null; then
+      start_mdns
+    fi
+  else
+    start_mdns
+  fi
   ip=$(lan_ip)
   ts=$(tailscale_ip)
   echo "Local URL:   http://127.0.0.1:$PORT"
@@ -341,7 +358,13 @@ start() {
     echo "Discovery:   advertised as _opencode._tcp (\"opencode on $(hostname -s 2>/dev/null || hostname)\")"
   fi
   echo
-  pair "$@"
+  if [ "$was_running" = "true" ] && [ "$want_pair" != "true" ]; then
+    echo "Already hosting. Run '$(basename "$0") pair' for a new QR/link."
+  elif [ "$want_open" = "true" ]; then
+    pair --open
+  else
+    pair
+  fi
 }
 
 stop() {
@@ -380,16 +403,13 @@ status() {
 case "${1:-start}" in
   start)
     shift || true
-    open_flag="--open"
-    case "${1:-}" in
-      --no-open) open_flag="" ;;
-    esac
-    start $open_flag
+    start "$@"
     ;;
-  --no-open) start ;;  # default action, but without opening the QR window
+  --no-open) start --no-open ;;  # default action, but without opening the QR window
   --open) start --open ;;
+  --pair) start --pair ;;
   pair) shift || true; pair "$@" ;;
   stop) stop ;;
   status) status ;;
-  *) echo "usage: $(basename "$0") [start [--no-open]|pair [--open]|stop|status]" >&2; exit 2 ;;
+  *) echo "usage: $(basename "$0") [start [--no-open|--pair]|pair [--open]|stop|status]" >&2; exit 2 ;;
 esac

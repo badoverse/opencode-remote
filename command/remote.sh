@@ -70,12 +70,20 @@ start_mdns() {
   command -v avahi-publish >/dev/null 2>&1 || return 0
   command -v avahi-browse >/dev/null 2>&1 || return 0
   stop_mdns
-  local name ip
+  local name ip ts
   name="opencode on $(hostname -s 2>/dev/null || hostname)"
   ip=$(lan_ip)
+  ts=""
+  ts=$(tailscale_ip)
   : >"$MDNS_LOG"
-  setsid nohup avahi-publish -s "$name" _opencode._tcp "$PORT" \
-    "version=1" "tls=0" "ip=$ip" >>"$MDNS_LOG" 2>&1 </dev/null &
+  if [ -n "$ts" ]; then
+    # The tailscale= record lets the app pin the server for off-LAN use.
+    setsid nohup avahi-publish -s "$name" _opencode._tcp "$PORT" \
+      "version=1" "tls=0" "ip=$ip" "tailscale=$ts" >>"$MDNS_LOG" 2>&1 </dev/null &
+  else
+    setsid nohup avahi-publish -s "$name" _opencode._tcp "$PORT" \
+      "version=1" "tls=0" "ip=$ip" >>"$MDNS_LOG" 2>&1 </dev/null &
+  fi
   echo $! >"$MDNS_PID_FILE"
   sleep 0.5
   if ! kill -0 "$(cat "$MDNS_PID_FILE")" 2>/dev/null; then
@@ -149,6 +157,11 @@ lan_ip() {
   echo "${ip:-127.0.0.1}"
 }
 
+tailscale_ip() {
+  command -v tailscale >/dev/null 2>&1 || return 0
+  tailscale ip -4 2>/dev/null | head -1
+}
+
 make_qr() {
   local url="$1"
   if command -v qrencode >/dev/null 2>&1; then
@@ -216,7 +229,7 @@ pair() {
 }
 
 start() {
-  local ip password stale
+  local ip password stale ts
   # A server can still be listening for a moment while shutting down; only treat
   # it as reusable once it actually answers requests.
   if is_listening && ! server_responds; then
@@ -315,8 +328,12 @@ start() {
 
   start_mdns
   ip=$(lan_ip)
+  ts=$(tailscale_ip)
   echo "Local URL:   http://127.0.0.1:$PORT"
   echo "LAN URL:     http://$ip:$PORT"
+  if [ -n "$ts" ]; then
+    echo "Tailscale:   http://$ts:$PORT  (advertised for the app)"
+  fi
   echo "Username:    opencode"
   echo "Password:    $password"
   echo "Saved as:    $SAVED_PW_FILE (reused on future starts)"
@@ -348,6 +365,9 @@ status() {
     echo "running on 0.0.0.0:$PORT"
     echo "Local URL:   http://127.0.0.1:$PORT"
     echo "LAN URL:     http://$(lan_ip):$PORT"
+    local ts
+    ts=$(tailscale_ip)
+    [ -n "$ts" ] && echo "Tailscale:   http://$ts:$PORT"
     echo "Password:    $(resolve_password || echo unknown)"
     if [ -n "$(cat "$MDNS_PID_FILE" 2>/dev/null || true)" ]; then
       echo "Discovery:   _opencode._tcp advertised"

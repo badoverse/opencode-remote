@@ -398,9 +398,15 @@ class MainActivity : Activity() {
                     resolveAttempts.remove(serviceInfo.serviceName)
                     val host = bestAddress(serviceInfo) ?: return
                     val port = if (serviceInfo.port > 0) serviceInfo.port else 4096
+                    val tailscale = serviceInfo.attributes?.get("tailscale")
+                        ?.toString(Charsets.UTF_8)?.trim()
                     runOnUiThread {
                         val key = "$host:$port"
                         servers[key] = Server(serviceInfo.serviceName, host, port)
+                        if (tailscale != null && IPV4.matches(tailscale) && servers[key(tailscale, port)] == null) {
+                            // Pin the Tailscale address so it stays available off-LAN.
+                            saveServer(tailscale, port, getString(R.string.tailscale_server))
+                        }
                         refresh()
                         status.text = getString(R.string.found, servers.size)
                     }
@@ -431,7 +437,8 @@ class MainActivity : Activity() {
         val items = shown.map { server ->
             val tags = ArrayList<String>()
             if (server.saved) {
-                tags.add(if (isTailscale(server.host)) "Tailscale" else "saved")
+                val source = if (isTailscale(server.host)) "Tailscale" else "saved"
+                if (server.name != source) tags.add(source)
             }
             when (server.reachable) {
                 true -> tags.add("online")

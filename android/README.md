@@ -25,18 +25,20 @@ The server side is advertised by `command/remote.sh` using `avahi-publish` (inst
 `avahi`/`avahi-utils` if the Discovery line is missing). The TXT record carries
 `ip=<LAN address>` so the phone does not pick the docker/VPN address.
 
-## Tailscale
+## Tailscale (and other tailnets)
 
-Add the PC's tailnet address once — either as `100.x.y.z:4096` in the manual
-field or with a deep link:
+mDNS is link-local and does not cross Tailscale, so the search list cannot find
+an off-LAN server. Two ways to get it pinned:
 
-```
-opencode-remote://connect?host=100.98.201.3&port=4096
-```
+- Automatic: while the phone and PC are on the same Wi-Fi, the server's mDNS TXT
+  record carries `tailscale=<ip>` (see `command/remote.sh`). The app saves that
+  address automatically and labels it Tailscale, so it is already in the list
+  when you leave the LAN.
+- Manual: enter `100.x.y.z:4096` once, or use
+  `opencode-remote://connect?host=100.x.y.z&port=4096`.
 
-It stays at the top of the list, labelled Tailscale, and connects with one tap
-from any network while Tailscale is connected on both devices. mDNS does not
-cross Tailscale, so discovery alone won't find it.
+Either way it stays at the top of the list and connects with one tap from any
+network while the tailnet is connected on both devices.
 
 ## Build
 

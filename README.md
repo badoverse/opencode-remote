@@ -9,9 +9,9 @@ Running `/remote` in opencode:
 - Reuses the opencode background service the TUI is already connected to, exposing it on `0.0.0.0` through a small `socat` bridge. If no background service is running (or `OPENCODE_REMOTE_STANDALONE=1` is set), it launches a detached `opencode serve --hostname 0.0.0.0 --port 4096` instead.
 - Picks the real LAN adapter (skips Docker/virtual/tunnel interfaces).
 - Generates a random server password (or reuses the one from the already running server) and saves it to `~/.config/opencode/remote-password`, so saved logins keep working.
-- Advertises itself as `_opencode._tcp` over mDNS so the companion Android app can find it automatically.
+- Advertises itself as `_opencode._tcp` over mDNS so the companion Android app can find it automatically, including a `tailscale=<ip>` TXT record so the app pins the off-LAN address too.
 - Opens a QR code for a one-time pairing link: scan it with the phone camera and the browser is signed in for 30 days — no URL or password typing.
-- Prints the local URL, LAN URL, username, password, and the pairing link as a fallback.
+- Prints the local URL, LAN URL, Tailscale URL (when available), username, password, and the pairing link as a fallback.
 
 ## Why reuse the running server
 
@@ -51,7 +51,8 @@ mDNS and the app lists every opencode server on the Wi-Fi, then connects with on
 tap and signs in automatically (it redeems a `/api/pair` code, so no password
 typing). Saved addresses — including Tailscale `100.x` IPs and `.ts.net` names —
 stay pinned in the list with an online/offline state and connect with one tap
-even when mDNS can't see them.
+even when mDNS can't see them. When it discovers the server, it also reads the
+`tailscale=` TXT record and pins that address automatically.
 
 - Build/install instructions and the MIUI workaround: [`android/README.md`](android/README.md)
 - Requires `avahi` on the PC (`avahi-publish`); without it everything else still
@@ -62,7 +63,8 @@ even when mDNS can't see them.
 
 `plugins/streaming-status/` adds a live badge to the top of the right sidebar:
 green **● Streaming session** while the remote bridge is up, dim **○ Remote off**
-when it is not.
+when it is not. When a client is connected it names the source — `· Tailscale`,
+`· tailnet`, `· LAN`, or `· remote`.
 
 Install it as a local TUI plugin:
 

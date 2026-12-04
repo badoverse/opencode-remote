@@ -8,11 +8,11 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -50,8 +50,6 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var list: ListView
     private lateinit var adapter: ArrayAdapter<String>
-    private lateinit var passwordField: EditText
-    private lateinit var manualField: EditText
 
     private var discovering = false
 
@@ -111,41 +109,20 @@ class MainActivity : Activity() {
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        root.addView(TextView(this).apply {
-            text = getString(R.string.password_hint)
-            textSize = 13f
-            setPadding(0, dp(14), 0, dp(6))
-        })
-
-        passwordField = EditText(this).apply {
-            hint = getString(R.string.password)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            setText(prefs.getString("password", ""))
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    prefs.edit().putString("password", s?.toString() ?: "").apply()
-                }
-            })
-        }
-        root.addView(passwordField)
-
-        val manualRow = LinearLayout(this).apply {
+        val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
             setPadding(0, dp(10), 0, 0)
         }
-        manualField = EditText(this).apply {
-            hint = getString(R.string.manual_hint)
-            inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
-        }
-        manualRow.addView(manualField, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        manualRow.addView(Button(this).apply {
-            text = getString(R.string.open)
-            setOnClickListener { openManual() }
+        actions.addView(Button(this).apply {
+            text = getString(R.string.add_server)
+            setOnClickListener { addServerDialog() }
         })
-        root.addView(manualRow)
+        actions.addView(Button(this).apply {
+            text = getString(R.string.sign_out)
+            setOnClickListener { signOut() }
+        })
+        root.addView(actions)
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -231,12 +208,13 @@ class MainActivity : Activity() {
         list.postDelayed({ startDiscovery() }, 400)
     }
 
-    private fun connect(server: Server, password: String, requirePassword: Boolean) {
+    private fun connect(server: Server, password: String, requirePassword: Boolean, remember: Boolean) {
         val intent = Intent(this, WebActivity::class.java).apply {
             putExtra("host", server.host)
             putExtra("port", server.port)
             putExtra("password", password)
             putExtra("requirePassword", requirePassword)
+            putExtra("remember", remember)
         }
         startActivity(intent)
     }
@@ -244,14 +222,20 @@ class MainActivity : Activity() {
     private fun connectFlow(server: Server) {
         if (isTailscale(server.host)) {
             // Tailscale: use the saved password so it stays one tap.
-            val saved = passwordField.text.toString()
+            val saved = prefs.getString("password", "") ?: ""
             if (saved.isNotEmpty()) {
-                connect(server, saved, requirePassword = false)
+                connect(server, saved, requirePassword = false, remember = false)
             } else {
                 promptPassword(server, save = true, requirePassword = false)
             }
+            return
+        }
+        // LAN: reuse a remembered password for a week, otherwise ask.
+        val saved = prefs.getString(lanPasswordKey(server), "") ?: ""
+        val at = prefs.getLong(lanAuthKey(server), 0L)
+        if (saved.isNotEmpty() && System.currentTimeMillis() - at < WEEK_MS) {
+            connect(server, saved, requirePassword = true, remember = true)
         } else {
-            // LAN: ask every time, and drop the old cookie so it can't be skipped.
             promptPassword(server, save = false, requirePassword = true)
         }
     }
@@ -263,42 +247,84 @@ class MainActivity : Activity() {
                 android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
+        val rememberBox = android.widget.CheckBox(this).apply {
+            text = getString(R.string.remember_week)
+            isChecked = true
+            setPadding(dp(4), dp(6), dp(4), 0)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(input)
+            if (requirePassword) addView(rememberBox)
+        }
         AlertDialog.Builder(this)
             .setTitle(server.name)
             .setMessage("${server.host}:${server.port}")
-            .setView(input)
+            .setView(content)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val entered = input.text.toString()
                 if (entered.isEmpty()) {
                     toast(getString(R.string.password_required))
                     return@setPositiveButton
                 }
-                if (save) {
-                    passwordField.setText(entered)
-                    prefs.edit().putString("password", entered).apply()
-                }
-                connect(server, entered, requirePassword)
+                if (save) prefs.edit().putString("password", entered).apply()
+                connect(server, entered, requirePassword, rememberBox.isChecked)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun openManual() {
-        var raw = manualField.text.toString().trim()
-        if (raw.isEmpty()) {
-            toast(getString(R.string.manual_empty))
-            return
+    private fun lanPasswordKey(server: Server) = "lan_password_${server.host}:${server.port}"
+    private fun lanAuthKey(server: Server) = "lan_auth_${server.host}:${server.port}"
+
+    private fun addServerDialog() {
+        val input = EditText(this).apply {
+            hint = getString(R.string.manual_hint)
+            inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setPadding(dp(20), dp(8), dp(20), dp(8))
         }
-        if (!raw.startsWith("http://") && !raw.startsWith("https://")) raw = "http://$raw"
-        val uri = android.net.Uri.parse(raw)
-        val host = uri.host
-        if (host.isNullOrEmpty()) {
-            toast(getString(R.string.manual_invalid))
-            return
-        }
-        val port = if (uri.port > 0) uri.port else if (uri.scheme == "https") 443 else 4096
-        saveServer(host, port)
-        connectFlow(servers[key(host, port)] ?: Server(host, host, port, saved = true))
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.add_server))
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                var raw = input.text.toString().trim()
+                if (raw.isEmpty()) {
+                    toast(getString(R.string.manual_empty))
+                    return@setPositiveButton
+                }
+                if (!raw.startsWith("http://") && !raw.startsWith("https://")) raw = "http://$raw"
+                val uri = android.net.Uri.parse(raw)
+                val host = uri.host
+                if (host.isNullOrEmpty()) {
+                    toast(getString(R.string.manual_invalid))
+                    return@setPositiveButton
+                }
+                val port = if (uri.port > 0) uri.port else if (uri.scheme == "https") 443 else 4096
+                saveServer(host, port)
+                connectFlow(servers[key(host, port)] ?: Server(host, host, port, saved = true))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun signOut() {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.sign_out))
+            .setMessage(getString(R.string.sign_out_confirm))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+                val editor = prefs.edit().remove("password")
+                prefs.all.keys
+                    .filter { it.startsWith("lan_password_") || it.startsWith("lan_auth_") }
+                    .forEach { editor.remove(it) }
+                editor.apply()
+                toast(getString(R.string.signed_out))
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun key(host: String, port: Int) = "$host:$port"
@@ -515,5 +541,6 @@ class MainActivity : Activity() {
 
     companion object {
         private val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+        private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
     }
 }

@@ -16,9 +16,11 @@ automatically with the server password you enter once.
 - Tap a server: the app calls `POST /api/pair` with HTTP Basic auth, then loads
   `/auth/connect/<code>`, which sets the 30-day session cookie inside the
   WebView. No URL or password typing on every visit.
-- LAN taps **always ask for the password**, and clear the old WebView cookie
-  first so a previous 30-day session can't skip the prompt. Tailscale taps use
-  the saved password and stay one-tap.
+- LAN taps ask for the password unless **Remember for 7 days** was used; the old
+  WebView cookie is cleared first, so a previous 30-day session can't skip it.
+  Tailscale taps use the saved password and stay one-tap.
+- **Add server** opens a dialog for a manual `host:port`; **Sign out** clears the
+  WebView session, saved LAN passwords, and the saved Tailscale password.
 - Dark theme by default; the **Dark mode** switch turns on the light theme. The
   WebView sets `opencode-color-scheme`, so the chat follows the same choice.
 - Manual `host:port` entry for networks where multicast is blocked. Whatever you

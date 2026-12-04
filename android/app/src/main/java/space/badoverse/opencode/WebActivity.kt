@@ -31,6 +31,7 @@ class WebActivity : Activity() {
         val port = intent.getIntExtra("port", 4096)
         password = intent.getStringExtra("password") ?: ""
         requirePassword = intent.getBooleanExtra("requirePassword", false)
+        val remember = intent.getBooleanExtra("remember", false)
         if (requirePassword) {
             // LAN connections must prove the password; drop the old session first.
             CookieManager.getInstance().removeAllCookies(null)
@@ -92,11 +93,26 @@ class WebActivity : Activity() {
                 runOnUiThread {
                     when {
                         code != null -> {
+                            if (requirePassword) {
+                                val editor = getSharedPreferences("opencode", Context.MODE_PRIVATE).edit()
+                                if (remember) {
+                                    editor.putString("lan_password_$host:$port", password)
+                                        .putLong("lan_auth_$host:$port", System.currentTimeMillis())
+                                } else {
+                                    editor.remove("lan_password_$host:$port")
+                                        .remove("lan_auth_$host:$port")
+                                }
+                                editor.apply()
+                            }
                             // Redeeming the link sets the session cookie inside this WebView,
                             // then redirects to the app.
                             web.loadUrl("$base/auth/connect/$code")
                         }
                         requirePassword -> {
+                            getSharedPreferences("opencode", Context.MODE_PRIVATE).edit()
+                                .remove("lan_password_$host:$port")
+                                .remove("lan_auth_$host:$port")
+                                .apply()
                             Toast.makeText(
                                 this@WebActivity,
                                 getString(R.string.wrong_password),

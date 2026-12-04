@@ -13,6 +13,11 @@
     <string name="open">Open</string>
     <string name="rescan">Rescan</string>
     <string name="dark_mode">Dark mode</string>
+    <string name="add_server">Add server</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_confirm">Clear saved sessions and passwords on this phone? Saved servers stay.</string>
+    <string name="signed_out">Signed out</string>
+    <string name="remember_week">Remember for 7 days</string>
     <string name="manual_empty">Type an address first</string>
     <string name="manual_invalid">That address doesn\'t look right</string>
     <string name="tailscale_server">Tailscale</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">opencode remote</string>
-    <string name="subtitle">Servers found on your Wi-Fi. Enter the password once and the app signs in automatically.</string>
+    <string name="subtitle">Servers found on your Wi-Fi, plus saved ones such as Tailscale. Enter the password once, then tap to connect.</string>
     <string name="searching">Searching for opencode servers on your Wi-Fi…</string>
     <string name="found">%1$d server(s) found — tap one to connect.</string>
     <string name="discovery_failed">Discovery failed (%1$s). Tap Rescan.</string>
@@ -12,4 +12,7 @@
     <string name="rescan">Rescan</string>
     <string name="manual_empty">Type an address first</string>
     <string name="manual_invalid">That address doesn\'t look right</string>
+    <string name="tailscale_server">Tailscale</string>
+    <string name="saved_server">Saved server</string>
+    <string name="remove_saved">Remove saved server?</string>
 </resources>

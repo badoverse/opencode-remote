@@ -49,7 +49,9 @@ Then restart opencode (or start a new session) and run `/remote`.
 `android/` is a small companion APK. The server advertises `_opencode._tcp` over
 mDNS and the app lists every opencode server on the Wi-Fi, then connects with one
 tap and signs in automatically (it redeems a `/api/pair` code, so no password
-typing).
+typing). Saved addresses — including Tailscale `100.x` IPs and `.ts.net` names —
+stay pinned in the list with an online/offline state and connect with one tap
+even when mDNS can't see them.
 
 - Build/install instructions and the MIUI workaround: [`android/README.md`](android/README.md)
 - Requires `avahi` on the PC (`avahi-publish`); without it everything else still

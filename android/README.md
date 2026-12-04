@@ -1,23 +1,42 @@
 # opencode remote (Android)
 
 Companion app for the `/remote` command. It finds opencode servers on the local
-network over mDNS/Bonjour (`_opencode._tcp`) and opens them in a WebView, signing
-in automatically with the server password you enter once.
+network over mDNS/Bonjour (`_opencode._tcp`), and keeps saved servers — including
+Tailscale addresses — one tap away. It opens them in a WebView, signing in
+automatically with the server password you enter once.
 
 ## What it does
 
 - Browses `_opencode._tcp` with Android's `NsdManager` and lists every server it
   finds ("opencode on fedora — 192.168.0.119:4096").
+- Remembers servers you open manually or via deep link and lists them even when
+  mDNS can't see them (for example over Tailscale). Saved servers show an
+  online/offline state; long-press one to remove it. Addresses in
+  `100.64.0.0/10` or ending in `.ts.net` are labelled "Tailscale".
 - Tap a server: the app calls `POST /api/pair` with HTTP Basic auth, then loads
   `/auth/connect/<code>`, which sets the 30-day session cookie inside the
   WebView. No URL or password typing on every visit.
-- Manual `host:port` entry for networks where multicast is blocked.
-- Deep link, so a link can open the app directly:
+- Manual `host:port` entry for networks where multicast is blocked. Whatever you
+  enter is saved for next time.
+- Deep link, so a link can open the app directly and save the server:
   `opencode-remote://connect?host=192.168.0.119&port=4096`
 
 The server side is advertised by `command/remote.sh` using `avahi-publish` (install
 `avahi`/`avahi-utils` if the Discovery line is missing). The TXT record carries
 `ip=<LAN address>` so the phone does not pick the docker/VPN address.
+
+## Tailscale
+
+Add the PC's tailnet address once — either as `100.x.y.z:4096` in the manual
+field or with a deep link:
+
+```
+opencode-remote://connect?host=100.98.201.3&port=4096
+```
+
+It stays at the top of the list, labelled Tailscale, and connects with one tap
+from any network while Tailscale is connected on both devices. mDNS does not
+cross Tailscale, so discovery alone won't find it.
 
 ## Build
 

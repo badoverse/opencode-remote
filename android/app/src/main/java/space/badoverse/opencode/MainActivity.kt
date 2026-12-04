@@ -21,12 +21,23 @@ import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import android.app.Activity
+import android.app.AlertDialog
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.URL
 
 class MainActivity : Activity() {
 
-    private data class Server(val name: String, val host: String, val port: Int)
+    private data class Server(
+        val name: String,
+        val host: String,
+        val port: Int,
+        val saved: Boolean = false,
+        val reachable: Boolean? = null,
+    )
 
     private val serviceType = "_opencode._tcp."
     private lateinit var nsd: NsdManager
@@ -85,6 +96,17 @@ class MainActivity : Activity() {
                 val server = shown.getOrNull(position) ?: return@setOnItemClickListener
                 connect(server)
             }
+            setOnItemLongClickListener { _, _, position, _ ->
+                val server = shown.getOrNull(position) ?: return@setOnItemLongClickListener false
+                if (!server.saved) return@setOnItemLongClickListener false
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(getString(R.string.remove_saved))
+                    .setMessage("${server.name}\n${server.host}:${server.port}")
+                    .setPositiveButton(android.R.string.ok) { _, _ -> removeSaved(server) }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                true
+            }
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -136,6 +158,7 @@ class MainActivity : Activity() {
         root.addView(bottom)
 
         setContentView(root)
+        loadSaved()
         handleIntent(intent)
     }
 
@@ -150,13 +173,15 @@ class MainActivity : Activity() {
         if (data.scheme != "opencode-remote" || data.host != "connect") return
         val host = data.getQueryParameter("host") ?: return
         val port = data.getQueryParameter("port")?.toIntOrNull() ?: 4096
-        connect(Server(host, host, port))
+        saveServer(host, port)
+        connect(servers[key(host, port)] ?: Server(host, host, port, saved = true))
     }
 
     override fun onResume() {
         super.onResume()
         if (!multicastLock.isHeld) multicastLock.acquire()
         startDiscovery()
+        checkSaved()
     }
 
     override fun onPause() {
@@ -188,7 +213,7 @@ class MainActivity : Activity() {
 
     private fun restartDiscovery() {
         stopDiscovery()
-        servers.clear()
+        servers.entries.removeAll { !it.value.saved }
         refresh()
         status.text = getString(R.string.searching)
         // NsdManager needs a short moment after stopDiscovery.
@@ -218,7 +243,107 @@ class MainActivity : Activity() {
             return
         }
         val port = if (uri.port > 0) uri.port else if (uri.scheme == "https") 443 else 4096
-        connect(Server(host, host, port))
+        saveServer(host, port)
+        connect(servers[key(host, port)] ?: Server(host, host, port, saved = true))
+    }
+
+    private fun key(host: String, port: Int) = "$host:$port"
+
+    /** Tailscale addresses: 100.64.0.0/10 and MagicDNS names ending in .ts.net. */
+    private fun isTailscale(host: String): Boolean {
+        if (host.endsWith(".ts.net", ignoreCase = true)) return true
+        val parts = host.split(".")
+        if (parts.size != 4 || parts[0] != "100") return false
+        val second = parts[1].toIntOrNull() ?: return false
+        return second in 64..127
+    }
+
+    private fun defaultName(host: String): String =
+        if (isTailscale(host)) getString(R.string.tailscale_server)
+        else getString(R.string.saved_server)
+
+    private fun loadSaved() {
+        val raw = prefs.getString("saved_servers", null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val host = o.optString("host")
+                if (host.isEmpty()) continue
+                val port = o.optInt("port", 4096)
+                val name = o.optString("name").ifEmpty { defaultName(host) }
+                servers[key(host, port)] = Server(name, host, port, saved = true)
+            }
+        } catch (_: Exception) {
+        }
+        refresh()
+        if (servers.isNotEmpty()) status.text = getString(R.string.found, servers.size)
+    }
+
+    private fun persistSaved() {
+        val arr = JSONArray()
+        servers.values.filter { it.saved }.forEach { s ->
+            arr.put(
+                JSONObject()
+                    .put("name", s.name)
+                    .put("host", s.host)
+                    .put("port", s.port)
+            )
+        }
+        prefs.edit().putString("saved_servers", arr.toString()).apply()
+    }
+
+    private fun saveServer(host: String, port: Int, name: String? = null) {
+        val k = key(host, port)
+        val existing = servers[k]
+        val finalName = name ?: existing?.name?.takeIf { it.isNotBlank() } ?: defaultName(host)
+        servers[k] = Server(finalName, host, port, saved = true, reachable = existing?.reachable)
+        persistSaved()
+        refresh()
+        checkSaved()
+    }
+
+    private fun removeSaved(server: Server) {
+        servers.remove(key(server.host, server.port))
+        persistSaved()
+        refresh()
+    }
+
+    private fun checkSaved() {
+        val targets = servers.values.filter { it.saved }
+        if (targets.isEmpty()) return
+        Thread {
+            val results = HashMap<String, Boolean>()
+            targets.forEach { results[key(it.host, it.port)] = probe(it.host, it.port) }
+            runOnUiThread {
+                var changed = false
+                results.forEach { (k, ok) ->
+                    val current = servers[k] ?: return@forEach
+                    if (current.reachable != ok) {
+                        servers[k] = current.copy(reachable = ok)
+                        changed = true
+                    }
+                }
+                if (changed) refresh()
+            }
+        }.start()
+    }
+
+    private fun probe(host: String, port: Int): Boolean {
+        return try {
+            val connection = (URL("http://$host:$port/api/info").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 1500
+                readTimeout = 1500
+                requestMethod = "GET"
+            }
+            try {
+                connection.responseCode in 200..499
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private val discoveryListener = object : NsdManager.DiscoveryListener {
@@ -234,7 +359,7 @@ class MainActivity : Activity() {
             resolving.remove(info.serviceName)
             runOnUiThread {
                 val before = servers.size
-                servers.entries.removeAll { it.value.name == info.serviceName }
+                servers.entries.removeAll { !it.value.saved && it.value.name == info.serviceName }
                 if (servers.size != before) refresh()
             }
         }
@@ -302,9 +427,19 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         shown.clear()
-        shown.addAll(servers.values)
+        shown.addAll(servers.values.sortedByDescending { it.saved })
         val items = shown.map { server ->
-            "${server.name}\n${server.host}:${server.port}"
+            val tags = ArrayList<String>()
+            if (server.saved) {
+                tags.add(if (isTailscale(server.host)) "Tailscale" else "saved")
+            }
+            when (server.reachable) {
+                true -> tags.add("online")
+                false -> tags.add("offline")
+                null -> {}
+            }
+            val suffix = if (tags.isEmpty()) "" else "  [" + tags.joinToString(" · ") + "]"
+            "${server.name}$suffix\n${server.host}:${server.port}"
         }
         adapter.clear()
         adapter.addAll(items)

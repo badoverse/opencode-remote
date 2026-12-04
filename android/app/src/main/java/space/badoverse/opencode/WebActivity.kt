@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.util.Base64
+import android.webkit.CookieManager
 import android.webkit.HttpAuthHandler
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -17,6 +20,7 @@ class WebActivity : Activity() {
     private var password: String = ""
     private var dark = true
     private var themeChecked = false
+    private var requirePassword = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val prefs = getSharedPreferences("opencode", Context.MODE_PRIVATE)
@@ -26,6 +30,12 @@ class WebActivity : Activity() {
         val host = intent.getStringExtra("host") ?: run { finish(); return }
         val port = intent.getIntExtra("port", 4096)
         password = intent.getStringExtra("password") ?: ""
+        requirePassword = intent.getBooleanExtra("requirePassword", false)
+        if (requirePassword) {
+            // LAN connections must prove the password; drop the old session first.
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+        }
         val base = "http://$host:$port"
 
         web = WebView(this)
@@ -66,6 +76,11 @@ class WebActivity : Activity() {
         }
 
         if (password.isEmpty()) {
+            if (requirePassword) {
+                Toast.makeText(this, getString(R.string.password_required), Toast.LENGTH_LONG).show()
+                finish()
+                return
+            }
             web.loadUrl(base)
         } else {
             Thread {
@@ -75,12 +90,21 @@ class WebActivity : Activity() {
                     null
                 }
                 runOnUiThread {
-                    if (code != null) {
-                        // Redeeming the link sets the session cookie inside this WebView,
-                        // then redirects to the app.
-                        web.loadUrl("$base/auth/connect/$code")
-                    } else {
-                        web.loadUrl(base)
+                    when {
+                        code != null -> {
+                            // Redeeming the link sets the session cookie inside this WebView,
+                            // then redirects to the app.
+                            web.loadUrl("$base/auth/connect/$code")
+                        }
+                        requirePassword -> {
+                            Toast.makeText(
+                                this@WebActivity,
+                                getString(R.string.wrong_password),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            finish()
+                        }
+                        else -> web.loadUrl(base)
                     }
                 }
             }.start()

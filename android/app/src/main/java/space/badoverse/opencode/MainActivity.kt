@@ -95,7 +95,7 @@ class MainActivity : Activity() {
             adapter = this@MainActivity.adapter
             setOnItemClickListener { _, _, position, _ ->
                 val server = shown.getOrNull(position) ?: return@setOnItemClickListener
-                connect(server)
+                connectFlow(server)
             }
             setOnItemLongClickListener { _, _, position, _ ->
                 val server = shown.getOrNull(position) ?: return@setOnItemLongClickListener false
@@ -185,7 +185,7 @@ class MainActivity : Activity() {
         val host = data.getQueryParameter("host") ?: return
         val port = data.getQueryParameter("port")?.toIntOrNull() ?: 4096
         saveServer(host, port)
-        connect(servers[key(host, port)] ?: Server(host, host, port, saved = true))
+        connectFlow(servers[key(host, port)] ?: Server(host, host, port, saved = true))
     }
 
     override fun onResume() {
@@ -231,13 +231,56 @@ class MainActivity : Activity() {
         list.postDelayed({ startDiscovery() }, 400)
     }
 
-    private fun connect(server: Server) {
+    private fun connect(server: Server, password: String, requirePassword: Boolean) {
         val intent = Intent(this, WebActivity::class.java).apply {
             putExtra("host", server.host)
             putExtra("port", server.port)
-            putExtra("password", passwordField.text.toString())
+            putExtra("password", password)
+            putExtra("requirePassword", requirePassword)
         }
         startActivity(intent)
+    }
+
+    private fun connectFlow(server: Server) {
+        if (isTailscale(server.host)) {
+            // Tailscale: use the saved password so it stays one tap.
+            val saved = passwordField.text.toString()
+            if (saved.isNotEmpty()) {
+                connect(server, saved, requirePassword = false)
+            } else {
+                promptPassword(server, save = true, requirePassword = false)
+            }
+        } else {
+            // LAN: ask every time, and drop the old cookie so it can't be skipped.
+            promptPassword(server, save = false, requirePassword = true)
+        }
+    }
+
+    private fun promptPassword(server: Server, save: Boolean, requirePassword: Boolean) {
+        val input = EditText(this).apply {
+            hint = getString(R.string.password)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(server.name)
+            .setMessage("${server.host}:${server.port}")
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val entered = input.text.toString()
+                if (entered.isEmpty()) {
+                    toast(getString(R.string.password_required))
+                    return@setPositiveButton
+                }
+                if (save) {
+                    passwordField.setText(entered)
+                    prefs.edit().putString("password", entered).apply()
+                }
+                connect(server, entered, requirePassword)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun openManual() {
@@ -255,7 +298,7 @@ class MainActivity : Activity() {
         }
         val port = if (uri.port > 0) uri.port else if (uri.scheme == "https") 443 else 4096
         saveServer(host, port)
-        connect(servers[key(host, port)] ?: Server(host, host, port, saved = true))
+        connectFlow(servers[key(host, port)] ?: Server(host, host, port, saved = true))
     }
 
     private fun key(host: String, port: Int) = "$host:$port"

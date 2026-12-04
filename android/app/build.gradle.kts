@@ -11,8 +11,8 @@ android {
         applicationId = "space.badoverse.opencode"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.5"
+        versionCode = 5
+        versionName = "1.2.6"
     }
 
     buildTypes {

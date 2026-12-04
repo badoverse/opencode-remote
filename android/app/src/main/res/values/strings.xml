@@ -5,8 +5,10 @@
     <string name="searching">Searching for opencode servers on your Wi-Fi…</string>
     <string name="found">%1$d server(s) found — tap one to connect.</string>
     <string name="discovery_failed">Discovery failed (%1$s). Tap Rescan.</string>
-    <string name="password_hint">Server password (stored on this phone only)</string>
+    <string name="password_hint">Password (saved for Tailscale; LAN asks each time)</string>
     <string name="password">Password</string>
+    <string name="password_required">Enter the server password</string>
+    <string name="wrong_password">Wrong password</string>
     <string name="manual_hint">Or type host:port</string>
     <string name="open">Open</string>
     <string name="rescan">Rescan</string>

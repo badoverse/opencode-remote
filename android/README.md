@@ -9,19 +9,22 @@ automatically with the server password you enter once.
 
 - Browses `_opencode._tcp` with Android's `NsdManager` and lists every server it
   finds ("opencode on fedora — 192.168.0.119:4096").
-- Remembers servers you open manually or via deep link and lists them even when
-  mDNS can't see them (for example over Tailscale). Saved servers show an
-  online/offline state; long-press one to remove it. Addresses in
-  `100.64.0.0/10` or ending in `.ts.net` are labelled "Tailscale".
+- Shows servers as cards in two groups, **On this Wi-Fi** and **Saved**, each
+  with an online/offline/checking status that refreshes every 20 seconds.
+  Addresses in `100.64.0.0/10` or ending in `.ts.net` are labelled "Tailscale".
+  Long-press a card, or tap its ⋮ button, to rename, copy, save or remove it.
 - Tap a server: the app calls `POST /api/pair` with HTTP Basic auth, then loads
   `/auth/connect/<code>`, which sets the 30-day session cookie inside the
   WebView. No URL or password typing on every visit.
 - LAN taps ask for the password unless **Remember for 7 days** was used; the old
   WebView cookie is cleared first, so a previous 30-day session can't skip it.
-  Tailscale taps use the saved password and stay one-tap.
-- **Add server** opens a dialog for a manual `host:port`; **Sign out** clears the
-  WebView session, saved LAN passwords, and the saved Tailscale password.
-- Dark theme by default; the **Dark mode** switch turns on the light theme. The
+  Tailscale taps use the saved password and stay one-tap. A wrong password
+  brings the password dialog back with an error; an unreachable server shows
+  a screen with troubleshooting tips and **Try again**.
+- **Add server** takes a `host:port` and an optional name. The ⋮ menu has
+  **How it works** and **Sign out** (clears the WebView session, saved LAN
+  passwords, and the saved Tailscale password).
+- Follows the system theme until you pick one with the sun/moon button. The
   WebView sets `opencode-color-scheme`, so the chat follows the same choice.
 - Manual `host:port` entry for networks where multicast is blocked. Whatever you
   enter is saved for next time.
@@ -58,7 +61,10 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew assembleDebug
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk` (~800 KB).
+Output: `app/build/outputs/apk/debug/app-debug.apk` (~870 KB).
+
+Gradle 8.11 does not run on JDK 25; point `JAVA_HOME` at JDK 17 or 21 if the
+build fails with just a version number as the error.
 
 ## Install
 

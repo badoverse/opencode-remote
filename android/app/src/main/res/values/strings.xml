@@ -1,26 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">opencode remote</string>
-    <string name="subtitle">Servers found on your Wi-Fi, plus saved ones such as Tailscale. Enter the password once, then tap to connect.</string>
-    <string name="searching">Searching for opencode servers on your Wi-Fi…</string>
-    <string name="found">%1$d server(s) found — tap one to connect.</string>
-    <string name="discovery_failed">Discovery failed (%1$s). Tap Rescan.</string>
-    <string name="password_hint">Password (saved for Tailscale; LAN asks each time)</string>
-    <string name="password">Password</string>
-    <string name="password_required">Enter the server password</string>
-    <string name="wrong_password">Wrong password</string>
-    <string name="manual_hint">Or type host:port</string>
-    <string name="open">Open</string>
-    <string name="rescan">Rescan</string>
-    <string name="dark_mode">Dark mode</string>
-    <string name="add_server">Add server</string>
-    <string name="sign_out">Sign out</string>
-    <string name="sign_out_confirm">Clear saved sessions and passwords on this phone? Saved servers stay.</string>
-    <string name="signed_out">Signed out</string>
-    <string name="remember_week">Remember for 7 days</string>
-    <string name="manual_empty">Type an address first</string>
-    <string name="manual_invalid">That address doesn\'t look right</string>
+    <string name="tagline">Control opencode on your computer from this phone</string>
+
+    <!-- status line -->
+    <string name="searching">Looking for opencode on this Wi-Fi…</string>
+    <plurals name="found_nearby">
+        <item quantity="one">1 server on this Wi-Fi</item>
+        <item quantity="other">%d servers on this Wi-Fi</item>
+    </plurals>
+    <string name="not_on_wifi">Not on Wi-Fi. Saved servers still work over Tailscale.</string>
+    <string name="discovery_failed">Couldn\'t search this network (%1$s). Tap rescan to try again.</string>
+
+    <!-- sections and cards -->
+    <string name="section_nearby">On this Wi-Fi</string>
+    <string name="section_saved">Saved</string>
+    <string name="status_nearby">On this Wi-Fi</string>
+    <string name="status_online">Online</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_checking">Checking…</string>
     <string name="tailscale_server">Tailscale</string>
     <string name="saved_server">Saved server</string>
-    <string name="remove_saved">Remove saved server?</string>
+    <string name="long_press_hint">Tip: long-press a server to rename, copy or remove it.</string>
+
+    <!-- empty state -->
+    <string name="empty_title">No servers yet</string>
+    <string name="empty_body">On your computer, run /remote in opencode. If this phone is on the same Wi-Fi, the server shows up here by itself.</string>
+    <string name="empty_action">Add a server by address</string>
+
+    <!-- actions -->
+    <string name="add_server">Add server</string>
+    <string name="rescan">Rescan</string>
+    <string name="more">More options</string>
+    <string name="theme_dark">Switch to dark theme</string>
+    <string name="theme_light">Switch to light theme</string>
+    <string name="connect">Connect</string>
+    <string name="rename">Rename</string>
+    <string name="save_server">Save to list</string>
+    <string name="copy_address">Copy address</string>
+    <string name="copied">Address copied</string>
+    <string name="remove">Remove</string>
+    <string name="remove_saved">Remove this server?</string>
+    <string name="remove_body">%1$s will disappear from your saved list. You can add it again any time.</string>
+    <string name="help">How it works</string>
+    <string name="help_body">1. On your computer, run /remote in opencode.\n\n2. Keep this phone on the same Wi-Fi. The server appears under \"On this Wi-Fi\".\n\n3. Tap it and enter the password that /remote printed. Tick \"Remember for 7 days\" to skip the password next time.\n\nAway from home? Turn on Tailscale on both devices. The app saves the Tailscale address the first time it sees your server on Wi-Fi, so it keeps working from anywhere.\n\nCan\'t connect? Allow TCP port 4096 through your computer\'s firewall.</string>
+    <string name="got_it">Got it</string>
+
+    <!-- password -->
+    <string name="password">Password</string>
+    <string name="password_message">Enter the password /remote printed on %1$s.</string>
+    <string name="password_required">Enter the server password</string>
+    <string name="wrong_password">That password didn\'t work. Check it on your computer and try again.</string>
+    <string name="remember_week">Remember for 7 days</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+
+    <!-- add / rename -->
+    <string name="add_message">Type the address /remote printed, for example 192.168.1.20:4096 or a Tailscale 100.x address.</string>
+    <string name="address_hint">host:port</string>
+    <string name="name_hint">Name (optional)</string>
+    <string name="manual_empty">Type an address first</string>
+    <string name="manual_invalid">That doesn\'t look like an address. Try something like 192.168.1.20:4096.</string>
+    <string name="save">Save</string>
+
+    <!-- sign out -->
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_confirm">This clears saved sessions and passwords on this phone. Your server list stays.</string>
+    <string name="signed_out">Signed out</string>
+
+    <!-- web screen -->
+    <string name="connecting_to">Connecting to %1$s</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Try again</string>
+    <string name="back">Back</string>
+    <string name="unreachable_title">Can\'t reach the server</string>
+    <string name="unreachable_body">%1$s didn\'t answer.\n\n• Check that /remote is still running on your computer.\n• Make sure both devices are on the same Wi-Fi, or both on Tailscale.\n• Allow TCP port %2$d through the computer\'s firewall.</string>
+    <string name="load_failed_title">The page didn\'t load</string>
 </resources>

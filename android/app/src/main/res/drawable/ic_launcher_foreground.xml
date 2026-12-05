@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- same prompt mark as ic_launcher, centred in the 72dp safe zone -->
+    <path
+        android:fillColor="#4ADE80"
+        android:pathData="M38,37l12.5,14 -12.5,14 5,4.7 17,-18.7 -17,-18.7z" />
+    <path
+        android:fillColor="#E5E7EB"
+        android:pathData="M56,62h15.5v6.2H56z" />
+</vector>

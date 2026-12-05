@@ -230,8 +230,8 @@ pair() {
 }
 
 start() {
-  local ip password stale ts arg
-  local want_open="true" want_pair="false" was_running="false"
+  local ip password stale ts arg j
+  local want_open="true" want_pair="false" was_running="false" started_unit="false"
   for arg in "$@"; do
     case "$arg" in
       --open) want_open="true" ;;
@@ -249,6 +249,20 @@ start() {
       rm -f "$PID_FILE"
     fi
     wait_for_port_free || true
+  fi
+
+  # Prefer the persistent systemd bridge when this host has one; this also
+  # re-enables it after /remote-close.
+  if ! is_listening && [ "${OPENCODE_REMOTE_STANDALONE:-0}" != "1" ] && managed_running; then
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user cat opencode-lan.service >/dev/null 2>&1; then
+      if systemctl --user enable --now opencode-lan.service >/dev/null 2>&1; then
+        started_unit="true"
+        for j in $(seq 1 40); do
+          is_listening && server_responds && break
+          sleep 0.25
+        done
+      fi
+    fi
   fi
 
   if is_listening && server_responds; then
@@ -358,7 +372,7 @@ start() {
     echo "Discovery:   advertised as _opencode._tcp (\"opencode on $(hostname -s 2>/dev/null || hostname)\")"
   fi
   echo
-  if [ "$was_running" = "true" ] && [ "$want_pair" != "true" ]; then
+  if [ "$was_running" = "true" ] && [ "$started_unit" != "true" ] && [ "$want_pair" != "true" ]; then
     echo "Already hosting. Run '$(basename "$0") pair' for a new QR/link."
   elif [ "$want_open" = "true" ]; then
     pair --open
@@ -371,11 +385,13 @@ stop() {
   stop_mdns
   local stopped="false" pid=""
   # The LAN bridge may be a systemd unit rather than a PID we own.
-  if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet opencode-lan.service 2>/dev/null; then
-    systemctl --user stop opencode-lan.service && {
-      echo "stopped opencode-lan.service"
-      stopped="true"
-    }
+  if command -v systemctl >/dev/null 2>&1 && systemctl --user cat opencode-lan.service >/dev/null 2>&1; then
+    if systemctl --user is-active --quiet opencode-lan.service 2>/dev/null || systemctl --user is-enabled --quiet opencode-lan.service 2>/dev/null; then
+      systemctl --user disable --now opencode-lan.service && {
+        echo "stopped and disabled opencode-lan.service"
+        stopped="true"
+      }
+    fi
   fi
   [ -f "$PID_FILE" ] && pid=$(cat "$PID_FILE" 2>/dev/null || true)
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then

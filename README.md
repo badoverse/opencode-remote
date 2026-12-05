@@ -100,7 +100,7 @@ the object form:
 - **Phones:** easiest is the QR code `/remote` opens (or `opencode-remote pair --open`). It encodes a one-time `/auth/connect/<code>` link that expires in 5 minutes and signs that browser in for 30 days. `opencode-remote pair` prints a fresh link/QR without restarting the server.
 - The LAN URL only works while both devices are on the same network. For access from anywhere, expose the port through a tunnel/VPN or use a build with native `opencode pair --remote`.
 - The helper takes `start` (default), `pair`, `stop` and `status`. `start` is idempotent: when already hosting it only reports status and leaves mDNS alone. `start --pair` forces a new QR, `start --no-open` skips opening the window.
-- Slash commands: `/remote` starts or reports; `/remote-pair` prints a fresh QR/link; `/remote-close` stops the bridge and closes remote clients (local opencode keeps running).
+- Slash commands: `/remote` starts or reports; `/remote-pair` prints a fresh QR/link; `/remote-close` stops the bridge and closes remote clients. If the bridge is a systemd unit it is disabled too, so it stays off across reboots; `/remote` re-enables it. Local opencode keeps running.
 - State (password, pid, log, QR) lives in `$XDG_RUNTIME_DIR/opencode-remote/` (or `/tmp/opencode-remote/` on macOS). The password itself is kept in `~/.config/opencode/remote-password` (mode 600).
 - To use a fixed password, set `OPENCODE_SERVER_PASSWORD` before starting the server.
 - To change the port, set `OPENCODE_REMOTE_PORT`.

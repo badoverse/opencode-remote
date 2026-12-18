@@ -15,8 +15,19 @@ $log = Join-Path $env:TEMP 'opencode-remote.log'
 $err = Join-Path $env:TEMP 'opencode-remote.err.log'
 $pwfile = Join-Path $env:TEMP 'opencode-remote.pw'
 $wrapper = Join-Path $env:TEMP 'opencode-remote-launch.cmd'
-$exe = Join-Path (Split-Path (Get-Command opencode).Source) 'node_modules\opencode-ai\bin\opencode.exe'
-if (-not (Test-Path -LiteralPath $exe)) { $exe = (Get-Command opencode.exe -ErrorAction SilentlyContinue).Source }
+$cmd = Get-Command opencode -ErrorAction SilentlyContinue
+if ($cmd) {
+  $exe = Join-Path (Split-Path $cmd.Source) 'node_modules\opencode-ai\bin\opencode.exe'
+  if (-not (Test-Path -LiteralPath $exe)) { $exe = $cmd.Source }
+} else {
+  $exe = (Get-Process opencode -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and (Test-Path -LiteralPath $_.Path) } |
+    Select-Object -First 1).Path
+}
+if (-not $exe -or -not (Test-Path -LiteralPath $exe)) {
+  Write-Error 'opencode.exe not found. Add opencode to PATH, or start /remote from an opencode launched from its install folder.'
+  exit 1
+}
 try { $exe = (New-Object -ComObject Scripting.FileSystemObject).GetFile($exe).ShortPath } catch {}
 
 $already = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
@@ -55,4 +66,4 @@ Write-Output "Password:   $password"
 Notes to convey:
 - The LAN URL only works while both devices are on the same network. For access from anywhere, the user must expose the port through a tunnel/VPN or upgrade to a build that has its native `opencode pair --remote`.
 - To use a fixed password next time, set `$env:OPENCODE_SERVER_PASSWORD` before starting the server.
-- To stop the server later, run `Get-Process opencode | Stop-Process`.
+- To stop the server later, run `Get-NetTCPConnection -LocalPort 4096 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess }`. This stops only the LAN server; `Get-Process opencode | Stop-Process` would also kill your local TUI and background service.

@@ -5,7 +5,7 @@ agent: build
 
 > Windows only. Copy this file to `remote.md` on Windows and copy `remote-windows.ps1` to `~/.config/opencode/bin/opencode-remote.ps1` (see README).
 
-Run exactly this PowerShell command with the bash tool (do not modify it), then report the printed URLs, username, and password back to the user in a short summary. It bridges the same opencode background service the TUI is already using, so prompts and streaming updates are shared live between the PC and the phone instead of one side looking frozen. It launches the bridge fully detached (via WMI) so it does not hold this shell's pipe, and it picks the real LAN adapter instead of a virtual switch:
+Run exactly this PowerShell command with the bash tool (do not modify it), then report the printed URLs, username, and password back to the user in a short summary. It bridges the same opencode background service the TUI is already using, so prompts and streaming updates are shared live between the PC and the phone instead of one side looking frozen. It launches the bridge fully detached (hidden, with output redirected) so it does not hold this shell's pipe, and it picks the real LAN adapter instead of a virtual switch:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.config\opencode\bin\opencode-remote.ps1"

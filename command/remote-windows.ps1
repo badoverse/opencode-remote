@@ -348,33 +348,39 @@ function Start-DetachedPowerShell {
     $s = [string]$arg
     if ($s -match '[\s"]') { $quoted += ('"' + ($s -replace '"', '\"') + '"') } else { $quoted += $s }
   }
-  $cmd = 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ScriptPath + '"'
-  if ($quoted.Count -gt 0) { $cmd += ' ' + ($quoted -join ' ') }
-  $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
-  if (-not $r -or $r.ReturnValue -ne 0) {
-    throw "could not launch detached PowerShell process (Win32_Process.Create returned $($r.ReturnValue))"
-  }
-  return [int]$r.ProcessId
+  $argString = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ScriptPath + '"'
+  if ($quoted.Count -gt 0) { $argString += ' ' + ($quoted -join ' ') }
+  $outFile = Join-Path $StateDir 'bridge.out.log'
+  $errFile = Join-Path $StateDir 'bridge.err.log'
+  Remove-Item -LiteralPath $outFile, $errFile -ErrorAction SilentlyContinue
+  $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  # Start-Process with redirected output detaches the bridge from this shell's
+  # pipe. Do not use WMI here: WmiPrvSE exits when idle and takes processes it
+  # created with it (the bridge would stop working minutes later).
+  $proc = Start-Process -FilePath $ps -ArgumentList $argString -WindowStyle Hidden -RedirectStandardOutput $outFile -RedirectStandardError $errFile -PassThru
+  if (-not $proc) { throw 'could not launch detached PowerShell process' }
+  return [int]$proc.Id
 }
 
 function Start-StandaloneServer {
   param([string]$ExePath, [int]$PortNumber, [string]$Password)
   if (-not $ExePath -or -not (Test-Path -LiteralPath $ExePath)) { throw 'opencode executable not found' }
-  $exe = $ExePath
-  try { $exe = (New-Object -ComObject Scripting.FileSystemObject).GetFile($exe).ShortPath } catch {}
-  $wrapper = Join-Path $StateDir 'standalone-launch.cmd'
   $outLog = Join-Path $StateDir 'server.log'
   $errLog = Join-Path $StateDir 'server.err.log'
   Remove-Item -LiteralPath $outLog, $errLog -ErrorAction SilentlyContinue
-  $cmd = "@echo off`r`nset `"OPENCODE_SERVER_PASSWORD=$Password`"`r`n`"$exe`" serve --hostname 0.0.0.0 --port $PortNumber 1>`"$outLog`" 2>`"$errLog`"`r`n"
-  Set-Content -LiteralPath $wrapper -Value $cmd -Encoding ASCII
-  $launch = $wrapper
-  try { $launch = (New-Object -ComObject Scripting.FileSystemObject).GetFile($wrapper).ShortPath } catch {}
-  $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "cmd.exe /c `"$launch`"" }
-  if (-not $r -or $r.ReturnValue -ne 0) {
-    throw "could not launch standalone server (Win32_Process.Create returned $($r.ReturnValue))"
+  $oldPw = $env:OPENCODE_SERVER_PASSWORD
+  try {
+    $env:OPENCODE_SERVER_PASSWORD = $Password
+    $proc = Start-Process -FilePath $ExePath -ArgumentList @('serve', '--hostname', '0.0.0.0', '--port', "$PortNumber") -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
+  } finally {
+    if ($null -eq $oldPw) {
+      Remove-Item Env:OPENCODE_SERVER_PASSWORD -ErrorAction SilentlyContinue
+    } else {
+      $env:OPENCODE_SERVER_PASSWORD = $oldPw
+    }
   }
-  return [int]$r.ProcessId
+  if (-not $proc) { throw 'could not launch standalone server' }
+  return [int]$proc.Id
 }
 
 function Get-LanIp {
